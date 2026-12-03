@@ -21,7 +21,7 @@ Principes :
 ## Installation
 
 ```bash
-git clone https://github.com/<ton-compte>/suunto-intervals-reader.git
+git clone https://github.com/<malovtz>/suunto-intervals-reader.git
 cd suunto-intervals-reader
 python3 -m venv .venv
 source .venv/bin/activate
