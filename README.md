@@ -1,108 +1,70 @@
 # suunto-intervals-reader
 
-Petit lecteur **en lecture seule** des courses Suunto synchronisées sur [Intervals.icu](https://intervals.icu).
-Il récupère les sorties des 7 derniers jours, lit le dénivelé directement dans le **fichier FIT original** de la montre,
-et produit un fichier JSON propre, prêt à alimenter un journal d'entraînement (Google Sheets, application, analyses).
+Lecteur **en lecture seule** des courses enregistrées avec une montre Suunto et synchronisées sur
+[Intervals.icu](https://intervals.icu). Il rassemble les sorties récentes dans un fichier JSON propre, où
+chaque mesure indique d'où elle vient, pour alimenter un journal d'entraînement et des analyses.
 
-> Les données personnelles (journal, FC, clé API, résultats) ne sont **jamais** dans ce dépôt : voir [Confidentialité](#confidentialité).
+## Le problème
 
-## Pourquoi ce script
+Une montre Suunto envoie ses activités vers Intervals.icu, qui les expose par une API. Mais toutes les valeurs
+ne sont pas celles de la montre : Intervals.icu **recalcule** notamment le dénivelé et les altitudes à partir
+du flux d'altitude, et le résultat diffère souvent de ce qu'affiche la montre. Dans un journal, on ne sait
+alors plus quel chiffre croire, ni d'où il sort.
 
-Intervals.icu recalcule certaines valeurs (dénivelé, altitudes) à partir du flux d'altitude, et elles diffèrent souvent de ce
-qu'affiche la montre. Le script va donc chercher les **totaux de session du fichier FIT** (`total_ascent`, `total_descent`,
-`enhanced_max_altitude`…) et indique pour **chaque mesure d'où elle vient** (`detail_provenance`).
+## L'idée
 
-Principes :
-- **Lecture seule** : aucune écriture sur Intervals.icu, aucun contact avec Strava.
-- **Provenance explicite** : chaque valeur porte sa source (API Intervals, FIT original ou saisie manuelle).
-- **Pas de flux GPS stocké** : seuls les champs de résumé (ascension, descente, altitudes, temps) sont lus dans le FIT.
-- **Robuste** : fichiers limités à 20 Mo, CRC du FIT vérifié, budget de 25 s pour les téléchargements, cache local.
+Plutôt que de faire confiance à un seul chiffre, le script va chercher chaque mesure à la source la plus
+fiable disponible, et **le note à côté de la valeur** :
 
-## Installation
+1. **API Intervals.icu** : distance, durées, vitesses, allures et fréquence cardiaque des activités récentes.
+2. **Fichier FIT original de la montre** : pour le dénivelé (ascension, descente) et les altitudes
+   minimale et maximale, le script télécharge le fichier brut enregistré par la Suunto et lit les **totaux
+   de session** calculés par la montre elle-même, sans additionner les tours ni recalculer quoi que ce soit.
+3. **Corrections manuelles** : pour une valeur visible uniquement dans l'application Suunto (comme la FC
+   de récupération), un fichier local permet de la renseigner. Elle est alors marquée « saisie manuelle ».
 
-```bash
-git clone https://github.com/<ton-compte>/suunto-intervals-reader.git
-cd suunto-intervals-reader
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-```
+Le résultat contient, pour chaque activité, les mesures (`detail_metrics`) et leur provenance
+(`detail_provenance`). Une valeur absente reste vide plutôt que d'être devinée.
 
-Puis enregistre ta clé API Intervals.icu (Intervals.icu → *Settings* → *Developer Settings* → *API key*) :
+## Comment ça fonctionne
 
-```bash
-mkdir -p .local/intervals
-nano .local/intervals/api-key.txt   # colle la clé, enregistre
-```
+- Le script interroge Intervals.icu pour les **7 derniers jours**, sans remonter avant la date de début
+  du suivi.
+- Il ne garde que les **courses à pied** (route, trail, tapis) dont la source est **Suunto**, avec une
+  distance et une durée valides. La durée retenue est le temps en mouvement, ou à défaut le temps total,
+  et le résultat indique lequel a été utilisé.
+- Pour chaque course, il lit le fichier FIT, ou réutilise le résultat d'un **cache local** s'il l'a déjà lu.
+- Chaque lecture de FIT reçoit un **statut** (`ok`, `cached`, `elevation_not_in_original`, erreur réseau,
+  erreur de décodage…), pour savoir pourquoi une valeur manque au lieu de la voir disparaître en silence.
+- Le résultat peut être affiché ou enregistré dans un fichier JSON, accompagné d'un résumé court.
 
-Le dossier `.local/` est ignoré par git. Pour ranger la clé ailleurs : `export INTERVALS_API_KEY_FILE=/chemin/vers/cle.txt`.
+## Principes
 
-## Utilisation
+- **Lecture seule** : rien n'est jamais modifié sur Intervals.icu, et le script ne contacte pas Strava.
+- **Provenance explicite** : chaque chiffre dit d'où il vient (API, FIT original ou saisie manuelle).
+- **Pas de données de position** : dans le fichier FIT, seuls les champs de résumé (ascension, descente,
+  altitudes, temps) sont lus. Les traces GPS ne sont ni lues ni stockées.
+- **Robustesse** : fichiers limités à 20 Mo, intégrité du FIT vérifiée (CRC), temps total de
+  téléchargement plafonné à 25 secondes, fichiers écrits de façon atomique et lisibles par leur seul
+  propriétaire.
+- **Confidentialité** : la clé d'accès à Intervals.icu, les résultats, le cache, le journal personnel et
+  les corrections manuelles restent sur l'ordinateur de l'utilisateur et ne font pas partie de ce dépôt.
+  Le fichier `examples/journal-exemple.csv` montre seulement les colonnes du journal, avec des valeurs
+  inventées.
 
-| Commande | Effet |
+## Contenu du dépôt
+
+| Fichier | Rôle |
 |---|---|
-| `python read-intervals.py` | Affiche toutes les courses récentes en JSON |
-| `python read-intervals.py --summary` | Écrit le résultat dans `latest-intervals.json` et affiche un résumé court |
-| `python read-intervals.py --inspect-original i123456` | Montre les champs de session du FIT d'une activité (diagnostic) |
+| `read-intervals.py` | Le script : interrogation de l'API, lecture des FIT, fusion des sources |
+| `suunto-overrides.example.json` | Modèle du fichier de corrections manuelles |
+| `examples/journal-exemple.csv` | Colonnes du journal d'entraînement, avec deux lignes fictives |
+| `tests/` | Tests sans réseau ni donnée réelle : lecture des totaux FIT, conversions d'unités, cache, budget de temps, écriture des fichiers |
+| `requirements.txt` | Bibliothèques utilisées (`fitdecode` pour les fichiers FIT, `pytest` pour les tests) |
 
-Code de sortie `0` si tout va bien, `1` sinon (`missing_key`, `http_error`, `network_error`…).
+## Limites
 
-### Exemple de résultat (résumé)
-
-```json
-{"status": "ok", "data_file": ".../latest-intervals.json", "count": 2,
- "activity_ids": ["i000000001", "i000000002"],
- "original_file_status": {"i000000001": "cached", "i000000002": "ok"}}
-```
-
-`original_file_status` vaut `ok`, `cached`, `elevation_not_in_original`, `time_budget_exceeded`,
-`original_http_<code>`, `original_network_error` ou `original_decode_error_<type>`.
-
-## Réglages
-
-En haut de `read-intervals.py` :
-- `START_DATE` : aucune activité plus ancienne n'est lue (début du suivi).
-- `TIMEZONE` : fuseau utilisé pour « aujourd'hui » (par défaut `Australia/Sydney`).
-
-Seules les activités `source = SUUNTO` de type `Run`, `TrailRun` ou `VirtualRun` sont retenues.
-
-### Corrections manuelles
-
-Si une valeur n'existe que dans l'application Suunto (ex. FC de récupération), copie
-`suunto-overrides.example.json` en `suunto-overrides.json` et remplis-le. Chaque correction est marquée
-avec sa source dans `detail_provenance`. Ce fichier est ignoré par git.
-
-## Structure
-
-```
-read-intervals.py               script principal
-requirements.txt                dépendances (fitdecode, pytest)
-suunto-overrides.example.json   modèle de corrections manuelles
-examples/journal-exemple.csv    colonnes du journal Google Sheets, avec deux lignes fictives
-tests/                          tests hors-ligne (pas de réseau, pas de données réelles)
-```
-
-## Tests
-
-```bash
-python -m pytest
-```
-
-Les tests n'appellent jamais Intervals.icu : ils vérifient la lecture des totaux FIT, les conversions
-(m/s → km/h, allure en s/km), le cache, le budget de temps et l'écriture des fichiers en mode privé (`600`).
-
-## Confidentialité
-
-Ignorés par git (`.gitignore`) :
-- la clé API (`.local/`, `.env`) ;
-- les résultats et caches (`latest-intervals.json`, `original-elevation-cache.json`) ;
-- le journal personnel et les fichiers d'activité (`*.fit`, `*.gpx`, exports du journal) ;
-- les corrections manuelles (`suunto-overrides.json`).
-
-Le fichier `examples/journal-exemple.csv` ne contient que des valeurs inventées.
-
-## Limites connues
-
-- Fenêtre fixe de 7 jours : une sortie plus ancienne non encore lue ne sera pas récupérée.
-- Le dénivelé n'est lu que si le FIT contient **une seule** session (sinon `ambiguous_session_count`).
-- `vendor/` peut contenir une copie locale de `fitdecode` ; sinon la version installée par `pip` est utilisée.
+- La fenêtre est de 7 jours : une sortie plus ancienne qui n'a pas encore été lue ne sera pas récupérée.
+- Le dénivelé n'est lu que si le fichier FIT contient une seule session. Sinon, il est laissé vide plutôt
+  que deviné.
+- Seules les activités Suunto sont prises en compte. Les autres montres et applications sont ignorées.
