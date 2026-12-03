@@ -1,0 +1,5 @@
+# Lecture des fichiers FIT originaux (dénivelé, altitudes)
+fitdecode>=0.10
+
+# Tests uniquement
+pytest>=8

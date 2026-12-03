@@ -1,0 +1,29 @@
+# --- Secrets : ne jamais publier ---
+.local/
+.env
+*api-key*
+
+# --- Données personnelles produites par le script ---
+latest-intervals.json
+original-elevation-cache.json
+*.tmp
+suunto-overrides.json
+
+# --- Journal et exports personnels (FC, ressentis, repas) ---
+Sport*Journal*
+*journal*.csv
+*journal*.xlsx
+!examples/journal-exemple.csv
+*.fit
+*.gpx
+*.tcx
+
+# --- Bibliothèques copiées localement (installer via requirements.txt) ---
+vendor/
+
+# --- Python / outils ---
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.DS_Store
