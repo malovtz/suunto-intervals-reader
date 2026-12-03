@@ -23,8 +23,18 @@ fiable disponible, et **le note à côté de la valeur** :
 3. **Corrections manuelles** : pour une valeur visible uniquement dans l'application Suunto (comme la FC
    de récupération), un fichier local permet de la renseigner. Elle est alors marquée « saisie manuelle ».
 
+<<<<<<< HEAD
 Le résultat contient, pour chaque activité, les mesures (`detail_metrics`) et leur provenance
 (`detail_provenance`). Une valeur absente reste vide plutôt que d'être devinée.
+=======
+```bash
+git clone https://github.com/<malovtz>/suunto-intervals-reader.git
+cd suunto-intervals-reader
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+>>>>>>> bdd51326a3b8abb18c342ce452558be16dd0908f
 
 ## Comment ça fonctionne
 
